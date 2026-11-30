@@ -17,7 +17,7 @@ import {
 } from "@/server/discounts";
 import { effectivePricePaise, getLiveSale } from "@/server/sale";
 import { computeOrderTax, type PricingMode } from "@/server/tax/calculator";
-import { getQuoteProvider, type ShippingPort } from "@/server/shipping";
+import { getQuoteProvider, type ShippingPort, type ShippingQuote } from "@/server/shipping";
 import { sweepExpiredHolds } from "@/server/inventory/lazy-sweep";
 
 /**
@@ -274,16 +274,22 @@ export async function computeQuote(
     (s, l) => s + l.unitPricePaise * l.quantity,
     0,
   );
-  const shipQuote = await shipping.quote({
-    destinationPostcode: input.destination.postcode,
-    items: [{ weightGrams: 0, quantity: 1 }],
-    paymentMethod: input.paymentMethod,
-    orderValuePaise: orderValueEstimate,
-  });
+  // "Shipped by someone else" pieces (D-188) don't go through Shadowfax: a cart
+  // of only those skips its PIN check, and none of them can be paid by COD.
+  const selfShipLines = input.lines.filter((l) => byId.get(l.variantId)?.product.selfShip);
+  const allSelfShip = selfShipLines.length === input.lines.length;
+  const shipQuote = allSelfShip
+    ? ({ serviceable: true, shippingPaise: 0, codAllowed: false, codFeePaise: 0 } as ShippingQuote)
+    : await shipping.quote({
+        destinationPostcode: input.destination.postcode,
+        items: [{ weightGrams: 0, quantity: 1 }],
+        paymentMethod: input.paymentMethod,
+        orderValuePaise: orderValueEstimate,
+      });
   if (!shipQuote.serviceable) {
     throw new QuoteError(shipQuote.reason ?? "Address not serviceable.");
   }
-  if (input.paymentMethod === "COD" && !shipQuote.codAllowed) {
+  if (input.paymentMethod === "COD" && (!shipQuote.codAllowed || selfShipLines.length > 0)) {
     throw new QuoteError("Cash on delivery is not available for this order.");
   }
 

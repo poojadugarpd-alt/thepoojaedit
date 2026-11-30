@@ -25,9 +25,10 @@ export default async function OtherCourierPage() {
       <div>
         <h1 className="text-xl font-semibold text-ink-strong">Other courier</h1>
         <p className="mt-1 text-sm text-ink-soft">
-          Paid orders Shadowfax couldn&apos;t book. Book each one on{" "}
-          {DEFAULT_OTHER_COURIER}, then enter its AWB below — the customer gets an email
-          with the AWB and a {DEFAULT_OTHER_COURIER} tracking link.
+          Paid orders Shadowfax couldn&apos;t book, and orders for pieces marked
+          “Shipped by someone else”. Book each one on {DEFAULT_OTHER_COURIER} (or get the
+          AWB from whoever posts it), then enter the courier and AWB below — the customer
+          gets an email with the AWB, and a tracking link for {DEFAULT_OTHER_COURIER}.
         </p>
       </div>
 

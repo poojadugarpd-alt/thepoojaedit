@@ -286,6 +286,7 @@ async function finishCreate(
 
   await resolveOperationalTask(db, `shipment-failure:${orderId}`);
   await resolveOperationalTask(db, serviceabilityTaskKey(orderId));
+  await resolveOperationalTask(db, selfShipTaskKey(orderId));
   // Fold in whatever scans the provider already has.
   if (provider) {
     await reconcileShipment(db, provider, { shipmentId: shipment.id }).catch(() => {});
@@ -1011,11 +1012,39 @@ export async function ensureShipmentForConfirmedOrder(
   });
   if (existing?.providerShipmentId) return { created: false, skipped: "exists" };
 
+  // "Shipped by someone else" pieces (D-188): no Shadowfax booking; the order
+  // waits in Admin → Other courier for the AWB the other person sends.
+  const items = await db.orderItem.findMany({
+    where: { orderId: order.id },
+    select: { productId: true },
+  });
+  const productIds = items.map((i) => i.productId).filter((id): id is string => Boolean(id));
+  const selfShip = productIds.length
+    ? await db.product.findMany({
+        where: { id: { in: productIds }, selfShip: true },
+        select: { id: true, title: true },
+      })
+    : [];
+  if (selfShip.length > 0) {
+    await openOperationalTask(db, {
+      dedupeKey: selfShipTaskKey(order.id),
+      type: "SHIPMENT_FAILURE",
+      entityType: "Order",
+      entityId: order.id,
+      priority: 1,
+      reason: `Shipped by someone else: ${selfShip.map((p) => p.title).join(", ")}. Send them the address, then enter the AWB they give you.`,
+    });
+    return { created: false, skipped: "self-ship" };
+  }
+
   const r = await createShipmentForOrder(db, provider, { orderId: order.id });
   return { created: r.created };
 }
 
 export { merchantRef };
+
+/** Open task for an order holding a "Shipped by someone else" piece (D-188). */
+export const selfShipTaskKey = (orderId: string) => `self-ship:${orderId}`;
 
 // ──────────────────── "Other courier" admin tab (D-153) ─────────────────────
 
@@ -1033,6 +1062,7 @@ export async function listOtherCourierWork(db: PrismaClient) {
       OR: [
         { dedupeKey: { startsWith: "shipment-failure:" } },
         { dedupeKey: { startsWith: "serviceability-unconfirmed:" } },
+        { dedupeKey: { startsWith: "self-ship:" } },
       ],
     },
     orderBy: { createdAt: "asc" },

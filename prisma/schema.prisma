@@ -465,6 +465,10 @@ model Product {
   // "Notify me" mode (D-178): the page shows an email sign-up instead of Add
   // to cart, for pieces Pooja is gauging interest in before making them.
   notifyOnly      Boolean       @default(false)
+  // "Shipped by someone else" (D-188): the piece is posted by another person,
+  // not from Pooja's Shadowfax pickup. Orders with it skip Shadowfax booking,
+  // land in Admin → Other courier, and can't be paid by COD.
+  selfShip        Boolean       @default(false)
   publishedAt     DateTime?     @db.Timestamptz(6)
   createdAt       DateTime      @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime      @updatedAt @db.Timestamptz(6)

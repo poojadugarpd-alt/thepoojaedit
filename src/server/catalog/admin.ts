@@ -426,6 +426,31 @@ export async function setProductNotifyOnly(
   return after;
 }
 
+/**
+ * "Shipped by someone else" (D-188): orders with this piece skip Shadowfax and
+ * wait in Admin → Other courier for the AWB the other person sends.
+ */
+export async function setProductSelfShip(
+  db: PrismaClient,
+  admin: AdminUser,
+  id: string,
+  selfShip: boolean,
+): Promise<Product> {
+  const before = await db.product.findUniqueOrThrow({ where: { id } });
+  if (before.selfShip === selfShip) return before;
+  const after = await db.product.update({ where: { id }, data: { selfShip } });
+  await auditLog(db, {
+    adminUserId: admin.id,
+    action: selfShip ? "product.self_ship_on" : "product.self_ship_off",
+    entityType: "Product",
+    entityId: id,
+    before: { selfShip: before.selfShip },
+    after: { selfShip: after.selfShip },
+    reason: null,
+  });
+  return after;
+}
+
 /** Thrown when a delete is refused because the product has real order history. */
 export class ProductHasHistoryError extends ValidationError {
   constructor() {

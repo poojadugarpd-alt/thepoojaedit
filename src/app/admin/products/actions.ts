@@ -16,6 +16,7 @@ import {
   deleteProduct,
   publishProduct,
   setProductNotifyOnly,
+  setProductSelfShip,
   setProductSoldOut,
   setProductStatus,
   switchProductCatalog,
@@ -408,6 +409,26 @@ export async function notifyOnlyAction(
   return {
     ok: true,
     message: notifyOnly ? "Now taking Notify me sign-ups." : "Back to Add to cart.",
+  };
+}
+
+/** Saves the "Shipped by someone else" switch (D-188). Admin-only; no page change. */
+export async function selfShipAction(
+  productId: string,
+  selfShip: boolean,
+): Promise<SimpleResult> {
+  const admin = await requireAdmin();
+  try {
+    await setProductSelfShip(prisma, admin, productId, selfShip);
+  } catch (e) {
+    return handleResult(e);
+  }
+  revalidatePath(`/admin/products/${productId}`);
+  return {
+    ok: true,
+    message: selfShip
+      ? "Orders for this piece will skip Shadowfax."
+      : "Orders for this piece book Shadowfax again.",
   };
 }
 

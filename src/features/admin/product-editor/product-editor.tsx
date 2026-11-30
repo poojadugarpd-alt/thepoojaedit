@@ -22,6 +22,7 @@ import {
   reorderImageAction,
   setPrimaryImageAction,
   notifyOnlyAction,
+  selfShipAction,
   soldOutAction,
   statusAction,
   switchCatalogAction,
@@ -130,6 +131,7 @@ export function ProductEditor({
   const [status, setStatus] = useState(initial?.status ?? "DRAFT");
   const [soldOut, setSoldOut] = useState(initial?.markedSoldOut ?? false);
   const [notifyOnly, setNotifyOnly] = useState(initial?.notifyOnly ?? false);
+  const [selfShip, setSelfShip] = useState(initial?.selfShip ?? false);
   const [reason, setReason] = useState("");
 
   const initialMatrix = initial
@@ -304,6 +306,11 @@ export function ProductEditor({
     if (notifyOnly !== (initial?.notifyOnly ?? false)) {
       const notifyRes = await notifyOnlyAction(productId, notifyOnly);
       if (!notifyRes.ok) errors.push(notifyRes.message);
+    }
+
+    if (selfShip !== (initial?.selfShip ?? false)) {
+      const shipRes = await selfShipAction(productId, selfShip);
+      if (!shipRes.ok) errors.push(shipRes.message);
     }
 
     // Closet details go first so unticking "one of one" lets a second size
@@ -739,6 +746,19 @@ export function ProductEditor({
                 <p className="text-[11px] text-ink-soft">
                   Shows “Coming soon” and an email box instead of Add to cart. Emails
                   appear below under Waiting list.
+                </p>
+              </div>
+            )}
+            {productId && (
+              <div>
+                <CheckboxInput
+                  label="Shipped by someone else (no Shadowfax)"
+                  checked={selfShip}
+                  onChange={setSelfShip}
+                />
+                <p className="text-[11px] text-ink-soft">
+                  For pieces another person posts. Orders skip Shadowfax and wait in
+                  Admin → Other courier for their AWB. No cash on delivery.
                 </p>
               </div>
             )}
