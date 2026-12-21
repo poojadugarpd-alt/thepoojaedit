@@ -23,6 +23,7 @@ vi.mock("@/app/checkout/actions", () => ({
 const openRazorpayCheckout = vi.fn();
 vi.mock("./razorpay", () => ({
   openRazorpayCheckout: (...a: unknown[]) => openRazorpayCheckout(...a),
+  warmRazorpay: vi.fn(),
 }));
 
 import { useCart } from "@/features/cart/store";
@@ -134,5 +135,31 @@ describe("CheckoutClient — closing Razorpay without paying", () => {
     expect(openRazorpayCheckout).not.toHaveBeenCalled();
     expect(useCart.getState().lines).toHaveLength(1);
     expect(push).not.toHaveBeenCalled();
+    // The Pay button used to stay disabled on "Working…" after this.
+    expect(
+      (screen.getByRole("button", { name: /^Pay ₹/ }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+});
+
+describe("CheckoutClient — while Razorpay is opening", () => {
+  beforeEach(() => {
+    openRazorpayCheckout.mockReset();
+    prepareCheckoutAction.mockResolvedValue({ ok: true, quote: QUOTE });
+    seedCart();
+  });
+  afterEach(() => cleanup());
+
+  it("shows the opening overlay until Razorpay is up", async () => {
+    let placed!: (v: unknown) => void;
+    placeCheckoutAction.mockReturnValue(new Promise((r) => (placed = r)));
+    openRazorpayCheckout.mockResolvedValue(undefined);
+
+    fireEvent.click(await reachPayButton());
+
+    expect((await screen.findByRole("status")).textContent).toMatch(/opening secure payment/i);
+    placed(PLACED);
+    await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   });
 });

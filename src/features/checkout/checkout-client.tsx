@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { CATALOG_LABEL } from "@/lib/catalog-routes";
 import { IN_STATES } from "@/lib/in-states";
@@ -15,7 +15,8 @@ import {
   prepareCheckoutAction,
   type QuoteSummary,
 } from "@/app/checkout/actions";
-import { openRazorpayCheckout } from "./razorpay";
+import { openRazorpayCheckout, warmRazorpay } from "./razorpay";
+import { PaymentOpening } from "./payment-opening";
 
 type Method = "PREPAID_RAZORPAY" | "COD";
 
@@ -64,7 +65,14 @@ export function CheckoutClient({
   );
   const [quote, setQuote] = useState<QuoteSummary | null>(null);
   const [busy, setBusy] = useState(false);
+  // True from tapping Pay until Razorpay's window is on screen (overlay).
+  const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Fetch Razorpay's script while the buyer fills the address, not after Pay.
+  useEffect(() => {
+    if (prepaidEnabled) warmRazorpay();
+  }, [prepaidEnabled]);
   // Discount code (D-140): what's typed, what the current quote applied, and
   // a message under the box when a code can't be used.
   const [codeInput, setCodeInput] = useState("");
@@ -152,6 +160,9 @@ export function CheckoutClient({
     if (!quote) return;
     setError(null);
     setBusy(true);
+    if (method !== "COD") setOpening(true);
+    // Once Razorpay's window is open, its callbacks own `busy`.
+    let handedToRazorpay = false;
     const idempotencyKey = crypto.randomUUID();
     try {
       const res = await placeCheckoutAction({
@@ -221,16 +232,20 @@ export function CheckoutClient({
           }
         },
       });
+      handedToRazorpay = true;
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
-      // For prepaid the modal callbacks manage `busy`; clear it for the sync paths.
-      if (method === "COD") setBusy(false);
+      setOpening(false);
+      // Before: only COD reset `busy`, so a failed prepaid attempt (price
+      // changed, sold out) left the button stuck on "Working…".
+      if (!handedToRazorpay) setBusy(false);
     }
   }
 
   return (
     <div className="u-page max-w-2xl py-12 sm:py-16">
+      {opening && <PaymentOpening />}
       <h1 className="u-h2">Checkout</h1>
 
       <ol className="mt-10 space-y-10">
@@ -449,7 +464,9 @@ export function CheckoutClient({
               </p>
               <button onClick={onPlace} disabled={busy} className="u-pill mt-5 w-full">
                 {busy
-                  ? "Working…"
+                  ? method === "COD"
+                    ? "Placing order…"
+                    : "Opening secure payment…"
                   : method === "COD"
                     ? "Place order (Cash on delivery)"
                     : `Pay ${formatPaiseINR(quote.totalPaise)}`}

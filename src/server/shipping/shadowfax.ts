@@ -55,6 +55,15 @@ export interface ShadowfaxConfig {
  * caller are written against the neutral port, so only this file changes if
  * Shadowfax's shape moves again.
  */
+/**
+ * Shadowfax serviceability answers per PIN, kept for a short while in this
+ * Worker instance. Checkout asks twice for the same PIN (Review order, then
+ * Pay); the second ask was a full API round trip on the Pay path. PIN coverage
+ * changes rarely, and the shipment is booked (and checked again) later anyway.
+ */
+const SERVED_PIN_TTL_MS = 15 * 60 * 1000;
+const servedPinCache = new Map<string, { served: boolean; at: number }>();
+
 export class ShadowfaxProvider implements ShippingProvider {
   readonly name = "shadowfax";
   readonly enabled = true;
@@ -113,6 +122,11 @@ export class ShadowfaxProvider implements ShippingProvider {
   }
 
   // ── checkout-time ──────────────────────────────────────────────────────────
+  /** Test hook: forget remembered PIN answers. */
+  static clearServedPinCache(): void {
+    servedPinCache.clear();
+  }
+
   async quote(req: ShippingQuoteRequest): Promise<ShippingQuote> {
     // Shadowfax's serviceability endpoint answers "is this pincode served, and
     // how" (service tiers like "Regular"/"Surface") — it carries no COD/prepaid
@@ -120,12 +134,22 @@ export class ShadowfaxProvider implements ShippingProvider {
     // codFeePaise) rather than invented from a field the API doesn't return.
     let serviceable = true;
     let unconfirmed = false;
+    const cached = servedPinCache.get(req.destinationPostcode);
     try {
-      const rows = await this.call<{ code: number; services: string[] }[]>(
-        "GET",
-        `/v1/clients/serviceability/?service=customer_delivery&pincodes=${encodeURIComponent(req.destinationPostcode)}`,
-      );
-      serviceable = rows.some((r) => String(r.code) === req.destinationPostcode);
+      if (cached && Date.now() - cached.at < SERVED_PIN_TTL_MS) {
+        // Same answer "Review order" just got: skip a second Shadowfax call
+        // while the buyer waits for Razorpay to open.
+        serviceable = cached.served;
+      } else {
+        const rows = await this.call<{ code: number; services: string[] }[]>(
+          "GET",
+          `/v1/clients/serviceability/?service=customer_delivery&pincodes=${encodeURIComponent(req.destinationPostcode)}`,
+        );
+        serviceable = rows.some((r) => String(r.code) === req.destinationPostcode);
+        // Only definite answers are kept; an error is never cached.
+        if (servedPinCache.size > 2000) servedPinCache.clear();
+        servedPinCache.set(req.destinationPostcode, { served: serviceable, at: Date.now() });
+      }
     } catch (e) {
       // Serviceability lookups that error out should not silently block checkout;
       // fall back to "serviceable, no COD" and let reconciliation/ops catch it.

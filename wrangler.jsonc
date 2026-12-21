@@ -12,8 +12,13 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
-  // Database is Supabase in Tokyo: let Cloudflare run the Worker near it.
-  "placement": { "mode": "smart" },
+  // Run the Worker next to the database (Supabase prod, ap-south-1 Mumbai,
+  // D-115). "smart" mode rarely acted on our low traffic: on 21 Dec 2026, 11 of
+  // 13 requests from India ran in Hong Kong (`cf-placement: local-HKG`,
+  // 2.4–4.9 s) vs ~1 s when it did move to `remote-BOM`. Payment opening paid
+  // ~20 HKG↔Mumbai DB round trips. After deploy, check the response header
+  // reads `cf-placement: remote-…`; revert to { "mode": "smart" } if not.
+  "placement": { "region": "aws:ap-south-1" },
   "observability": { "enabled": true },
   "limits": { "cpu_ms": 30000 },
   "kv_namespaces": [

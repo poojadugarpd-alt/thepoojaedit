@@ -1,8 +1,11 @@
 "use client";
 
+import { preconnect } from "react-dom";
+
 /**
- * Razorpay Checkout (client) loader. The script is only fetched when the
- * customer actually chooses to pay; nothing here runs on the server.
+ * Razorpay Checkout (client) loader. The script is warmed up while the
+ * customer is still on the checkout / order page (`warmRazorpay`), so tapping
+ * Pay doesn't wait for it. Nothing here runs on the server.
  * https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/
  */
 
@@ -57,6 +60,20 @@ export function loadRazorpay(): Promise<void> {
     document.head.appendChild(el);
   });
   return loading;
+}
+
+/**
+ * Start fetching Checkout and open connections to Razorpay before the buyer
+ * taps Pay. Customers read the old lazy load (script fetched only after the
+ * order was created) as "the payment button doesn't work". Safe to call often.
+ */
+export function warmRazorpay(): void {
+  if (typeof window === "undefined") return;
+  preconnect("https://checkout.razorpay.com");
+  preconnect("https://api.razorpay.com");
+  loadRazorpay().catch(() => {
+    // Retried when the buyer taps Pay (loadRazorpay resets on error).
+  });
 }
 
 export interface OpenCheckoutArgs {

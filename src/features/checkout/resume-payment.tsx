@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { resumePaymentAction } from "@/app/checkout/actions";
 
-import { openRazorpayCheckout } from "./razorpay";
+import { openRazorpayCheckout, warmRazorpay } from "./razorpay";
+import { PaymentOpening } from "./payment-opening";
 import { finalizePrepaidAction } from "@/app/checkout/actions";
 
 /**
@@ -28,7 +29,12 @@ export function ResumePayment({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    warmRazorpay();
+  }, []);
 
   async function onResume() {
     if (!token) {
@@ -37,6 +43,7 @@ export function ResumePayment({
     }
     setError(null);
     setBusy(true);
+    setOpening(true);
     try {
       const res = await resumePaymentAction({ orderNumber, token });
       if (!res.ok) {
@@ -65,11 +72,14 @@ export function ResumePayment({
     } catch {
       setError("Couldn't start the payment. Please try again.");
       setBusy(false);
+    } finally {
+      setOpening(false);
     }
   }
 
   return (
     <div className="mt-4 rounded-[10px] border border-ink-strong bg-fill p-4 text-sm">
+      {opening && <PaymentOpening />}
       <p className="u-label">Payment not completed</p>
       <p className="mt-2 text-ink">
         Your order is saved and the items are held for a short time. Complete the

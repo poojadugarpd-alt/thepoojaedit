@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { ShadowfaxProvider } from "./shadowfax";
 
@@ -19,6 +19,29 @@ const req = {
 };
 
 describe("ShadowfaxProvider.quote", () => {
+  beforeEach(() => ShadowfaxProvider.clearServedPinCache());
+
+  it("asks Shadowfax once per PIN (Review order, then Pay)", async () => {
+    let calls = 0;
+    const p = new ShadowfaxProvider({
+      apiToken: "test",
+      apiBase: "https://sfx.invalid/api",
+      fetchImpl: (async () => {
+        calls++;
+        return new Response(JSON.stringify([{ code: 400097, services: ["Regular"] }]));
+      }) as unknown as typeof fetch,
+    });
+    expect((await p.quote(req)).serviceable).toBe(true);
+    expect((await p.quote(req)).serviceable).toBe(true);
+    expect(calls).toBe(1);
+  });
+
+  it("never remembers an error answer", async () => {
+    await provider(502, { message: "bad gateway" }).quote(req);
+    const q = await provider(200, []).quote(req);
+    expect(q.serviceable).toBe(false);
+  });
+
   it("an empty serviceability answer means the PIN isn't served", async () => {
     const q = await provider(200, []).quote(req);
     expect(q.serviceable).toBe(false);

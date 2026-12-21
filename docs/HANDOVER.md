@@ -631,3 +631,10 @@ Read D-184 and D-185 in `docs/decisions.md` and `docs/operations-runbook.md` §3
 - **Oyela jackets (wrap-up, shacket, biker; XS, ₹700):** saved as Closet DRAFTS with Notify me off; owner said a pg_cron job publishes them 00:00 IST 25 Nov (not verified from here). Check they are live on 25 Nov; if not, publish in Admin.
 - **Known gap:** a Closet one-of-one with Notify me on derives as SOLD (`deriveAvailability`) so its page redirects to /closet and it is hidden. Notify me only works for Label pieces until that is changed.
 - **Pre-existing failing test:** `tests/integration/settings.itest.ts` "respects a saved order and hidden sections" fails on main without these changes.
+
+## 18. Update 2026-12-21 (faster payment window, D-189 / D-190)
+
+- **Customer feedback:** the Razorpay window took so long after Pay that people thought it was broken.
+- **Client (D-189):** Razorpay script preloaded on the checkout and order pages; "Opening secure payment…" overlay from tap until Razorpay opens; fixed the Pay button staying stuck on "Working…" after a failed attempt.
+- **Server (D-190):** Worker pinned to `aws:ap-south-1` next to the DB (was mostly running in Hong Kong, 2.4–4.9 s TTFB); Shadowfax PIN check remembered 15 min so Pay skips the repeat call.
+- **To do:** deploy from the poojadugar Mac (`npm run cf:deploy`), then check `curl -sI https://thepoojaedit.in/closet | grep cf-placement` reads `remote-…` and page times drop. Then try a real Pay tap on a phone.
