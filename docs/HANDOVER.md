@@ -637,4 +637,5 @@ Read D-184 and D-185 in `docs/decisions.md` and `docs/operations-runbook.md` §3
 - **Customer feedback:** the Razorpay window took so long after Pay that people thought it was broken.
 - **Client (D-189):** Razorpay script preloaded on the checkout and order pages; "Opening secure payment…" overlay from tap until Razorpay opens; fixed the Pay button staying stuck on "Working…" after a failed attempt.
 - **Server (D-190):** Worker pinned to `aws:ap-south-1` next to the DB (was mostly running in Hong Kong, 2.4–4.9 s TTFB); Shadowfax PIN check remembered 15 min so Pay skips the repeat call.
-- **To do:** deploy from the poojadugar Mac (`npm run cf:deploy`), then check `curl -sI https://thepoojaedit.in/closet | grep cf-placement` reads `remote-…` and page times drop. Then try a real Pay tap on a phone.
+- **Deployed and verified 2026-12-21:** responses carry `cf-placement: remote-BOM`; `wrangler tail` shows Closet server time 0.25–0.6 s warm (1.5 s cold); Closet TTFB from India mostly 0.6–1.1 s (was 2.4–4.9 s). Remaining multi-second spikes were connection time on the client network, seen equally on the workers.dev URL.
+- **Still to do:** tap Pay once on a real phone to confirm the overlay and that Razorpay opens promptly.
