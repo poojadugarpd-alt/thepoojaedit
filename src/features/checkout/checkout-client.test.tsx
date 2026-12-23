@@ -157,9 +157,37 @@ describe("CheckoutClient — while Razorpay is opening", () => {
 
     fireEvent.click(await reachPayButton());
 
-    expect((await screen.findByRole("status")).textContent).toMatch(/opening secure payment/i);
+    expect((await screen.findByRole("status")).textContent).toMatch(
+      /opening secure payment/i,
+    );
     placed(PLACED);
     await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+});
+
+describe("CheckoutClient — Razorpay's window never loads", () => {
+  beforeEach(() => {
+    push.mockClear();
+    openRazorpayCheckout.mockReset();
+    prepareCheckoutAction.mockResolvedValue({ ok: true, quote: QUOTE });
+    placeCheckoutAction.mockResolvedValue(PLACED);
+    seedCart();
+  });
+  afterEach(() => cleanup());
+
+  it("sends the buyer to the saved order instead of a frozen page", async () => {
+    openRazorpayCheckout.mockRejectedValue(
+      new Error("Razorpay Checkout took too long to load"),
+    );
+
+    fireEvent.click(await reachPayButton());
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/order/PE-TEST-0001?token=tok&placed=1"),
+    );
+    // The order holds the piece; leaving it in the cart made a retry fail.
+    expect(useCart.getState().lines).toEqual([]);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

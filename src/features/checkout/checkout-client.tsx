@@ -201,37 +201,49 @@ export function CheckoutClient({
         setError("Couldn't start the payment. Please try again.");
         return;
       }
-      await openRazorpayCheckout({
-        keyId: res.prepaid.keyId,
-        providerOrderId: res.prepaid.providerOrderId,
-        amountPaise: res.prepaid.amountPaise,
-        timeoutSeconds: res.prepaid.paymentWindowSeconds,
-        prefill: { name: addr.name, email, contact: addr.phone },
-        onDismiss: () => {
-          setBusy(false);
-          // The order already exists and holds this stock. Leaving the lines in
-          // the cart made the next checkout fail with "only 0 available" (the
-          // buyer's own hold). They resume payment from the order page instead.
-          clearCart();
-          setError(
-            "Payment was not completed. Your order is saved — you can pay from the order page.",
-          );
-          router.push(`${orderUrl}${res.token ? "&" : "?"}placed=1`);
-        },
-        onSuccess: async (r) => {
-          const fin = await finalizePrepaidAction({
-            providerOrderId: r.razorpay_order_id,
-            providerPaymentId: r.razorpay_payment_id,
-            signature: r.razorpay_signature,
-          });
-          clearCart();
-          if (fin.ok) {
+      const resumeUrl = `${orderUrl}${res.token ? "&" : "?"}placed=1`;
+      try {
+        await openRazorpayCheckout({
+          keyId: res.prepaid.keyId,
+          providerOrderId: res.prepaid.providerOrderId,
+          amountPaise: res.prepaid.amountPaise,
+          timeoutSeconds: res.prepaid.paymentWindowSeconds,
+          prefill: { name: addr.name, email, contact: addr.phone },
+          onDismiss: () => {
+            setBusy(false);
+            // The order already exists and holds this stock. Leaving the lines in
+            // the cart made the next checkout fail with "only 0 available" (the
+            // buyer's own hold). They resume payment from the order page instead.
+            clearCart();
+            setError(
+              "Payment was not completed. Your order is saved — you can pay from the order page.",
+            );
             router.push(`${orderUrl}${res.token ? "&" : "?"}placed=1`);
-          } else {
-            router.push(`${orderUrl}${res.token ? "&" : "?"}review=1`);
-          }
-        },
-      });
+          },
+          onSuccess: async (r) => {
+            const fin = await finalizePrepaidAction({
+              providerOrderId: r.razorpay_order_id,
+              providerPaymentId: r.razorpay_payment_id,
+              signature: r.razorpay_signature,
+            });
+            clearCart();
+            if (fin.ok) {
+              router.push(`${orderUrl}${res.token ? "&" : "?"}placed=1`);
+            } else {
+              router.push(`${orderUrl}${res.token ? "&" : "?"}review=1`);
+            }
+          },
+        });
+      } catch {
+        // The order exists and holds the stock, but Razorpay's window never
+        // loaded (D-191: some networks stall on checkout.razorpay.com). Don't
+        // leave the buyer on a frozen page or with the piece still in the cart
+        // (a retry would fail on their own hold): send them to the saved order,
+        // whose "Payment not completed … Complete payment" box tries again.
+        clearCart();
+        router.push(resumeUrl);
+        return;
+      }
       handedToRazorpay = true;
     } catch {
       setError("Something went wrong. Please try again.");

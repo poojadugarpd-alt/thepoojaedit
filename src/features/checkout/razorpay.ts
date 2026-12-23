@@ -42,24 +42,68 @@ declare global {
   }
 }
 
-let loading: Promise<void> | null = null;
+/** How long a buyer waits for Razorpay's script before we give up (D-191). */
+export const RAZORPAY_LOAD_TIMEOUT_MS = 20_000;
 
-export function loadRazorpay(): Promise<void> {
+export class RazorpayLoadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RazorpayLoadError";
+  }
+}
+
+let loading: Promise<void> | null = null;
+let scriptEl: HTMLScriptElement | null = null;
+
+/**
+ * Some networks open a connection to checkout.razorpay.com and then never
+ * finish the TLS handshake (seen 2026-12-22 on a mobile hotspot behind NAT64:
+ * ~33 s hang, then failure, while IPv4 loaded in 0.2 s). The browser doesn't
+ * fall back, so without a limit the buyer stares at a spinner. Each call
+ * waits at most `timeoutMs`; a failed or abandoned load is cleared so the next
+ * tap starts a fresh one.
+ */
+export function loadRazorpay(timeoutMs = RAZORPAY_LOAD_TIMEOUT_MS): Promise<void> {
   if (typeof window === "undefined") return Promise.reject(new Error("no window"));
   if (window.Razorpay) return Promise.resolve();
-  if (loading) return loading;
-  loading = new Promise((resolve, reject) => {
-    const el = document.createElement("script");
-    el.src = SCRIPT_SRC;
-    el.async = true;
-    el.onload = () => resolve();
-    el.onerror = () => {
-      loading = null;
-      reject(new Error("Failed to load Razorpay Checkout"));
-    };
-    document.head.appendChild(el);
+  if (!loading) {
+    loading = new Promise<void>((resolve, reject) => {
+      const el = document.createElement("script");
+      el.src = SCRIPT_SRC;
+      el.async = true;
+      el.onload = () => resolve();
+      el.onerror = () => {
+        reset();
+        reject(new RazorpayLoadError("Failed to load Razorpay Checkout"));
+      };
+      scriptEl = el;
+      document.head.appendChild(el);
+    });
+    loading.catch(() => {});
+  }
+  const pending = loading;
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (loading === pending) reset();
+      reject(new RazorpayLoadError("Razorpay Checkout took too long to load"));
+    }, timeoutMs);
+    pending.then(
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
   });
-  return loading;
+}
+
+function reset() {
+  loading = null;
+  scriptEl?.remove();
+  scriptEl = null;
 }
 
 /**
